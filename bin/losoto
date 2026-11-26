@@ -118,6 +118,7 @@ if __name__=='__main__':
                    "REFERENCE": operations.reference,
                    "RESET": operations.reset,
                    "RESIDUALS": operations.residuals,
+                   "RESONANCE": operations.resonance,
                    "REWEIGHT": operations.reweight,
                    "SMOOTH": operations.smooth,
                    #"SPLITLEAK": operations.splitleak,

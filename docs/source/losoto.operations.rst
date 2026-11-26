@@ -220,6 +220,14 @@ losoto.operations.residuals module
    :undoc-members:
    :show-inheritance:
 
+losoto.operations.resonance module
+----------------------------------
+
+.. automodule:: losoto.operations.resonance
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 losoto.operations.reweight module
 ---------------------------------
 
