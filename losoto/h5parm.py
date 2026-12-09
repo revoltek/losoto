@@ -804,8 +804,10 @@ class Soltab( object ):
         val : array
         weight : array
         """
-        self.cacheVal = np.copy(val)
-        self.cacheWeight = np.copy(weight)
+        # np.copy() of a tables.Array reads it one row (first axis) at a time, which decompresses
+        # every chunk once per row it spans; read() loads the whole array in one go
+        self.cacheVal = val.read() if isinstance(val, tables.Array) else np.copy(val)
+        self.cacheWeight = weight.read() if isinstance(weight, tables.Array) else np.copy(weight)
 
 
     def getSolset(self):

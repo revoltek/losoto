@@ -108,6 +108,37 @@ def test_h5parm(h5parm_file):
         assert axesnames == ["dir", "freq", "time"]
 
 
+def test_soltab_cache(h5parm_file):
+    """
+    The cache holds a copy of the values and weights on disk.
+    """
+    vals = numpy.random.default_rng(1).normal(size=(2, 3, 5))
+    weights = numpy.random.default_rng(2).uniform(size=(2, 3, 5))
+    with h5parm(h5parm_file, readonly=False) as h5:
+        solset = h5.makeSolset("sol000")
+        solset.makeSoltab(
+            soltype="amplitude",
+            soltabName="amplitude000",
+            axesNames=["dir", "freq", "time"],
+            axesVals=[["CasA", "VirA"], numpy.arange(0, 3), numpy.arange(0, 5)],
+            vals=vals,
+            weights=weights,
+        )
+
+    with h5parm(h5parm_file, readonly=True) as h5:
+        soltab = h5.getSolset("sol000").getSoltab("amplitude000", useCache=True)
+        assert isinstance(soltab.cacheVal, numpy.ndarray)
+        assert numpy.array_equal(soltab.cacheVal, vals)
+        assert numpy.array_equal(soltab.cacheWeight, weights.astype(soltab.cacheWeight.dtype))
+        assert numpy.array_equal(soltab.getValues(retAxesVals=False), vals)
+
+        # a numpy array passed to setCache is copied, not referenced
+        newvals = numpy.zeros((2, 3, 5))
+        soltab.setCache(newvals, newvals)
+        newvals[0, 0, 0] = 1.0
+        assert soltab.cacheVal[0, 0, 0] == 0.0
+
+
 def test_solset():
     """
     Test the Solset class.
