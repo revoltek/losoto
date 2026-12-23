@@ -65,6 +65,7 @@ import numpy
 import os
 import pytest
 import tempfile
+import tracemalloc
 from losoto.h5parm import h5parm
 
 
@@ -120,3 +121,71 @@ def test_soltab():
     Test the Soltab class.
     """
     pass
+
+
+def test_cached_selection(h5parm_file):
+    """
+    Selections of a cached soltab have the right values, and do not copy more than they select.
+    """
+    shape = (4, 5, 6, 3, 4)
+    rng = numpy.random.default_rng(1)
+    vals = rng.normal(size=shape)
+    with h5parm(h5parm_file, readonly=False) as h5:
+        solset = h5.makeSolset("sol000")
+        solset.makeSoltab(
+            soltype="phase",
+            soltabName="phase000",
+            axesNames=["time", "freq", "ant", "dir", "pol"],
+            axesVals=[
+                numpy.arange(4),
+                numpy.arange(5),
+                [f"CS00{i}LBA" for i in range(6)],
+                ["Dir00", "Dir01", "Dir02"],
+                ["XX", "XY", "YX", "YY"],
+            ],
+            vals=vals,
+            weights=numpy.ones(shape),
+        )
+        soltab = solset.getSoltab("phase000", useCache=True)
+
+        # single indices, longer lists and slices in all combinations
+        for _ in range(200):
+            selection = [
+                (slice(None), slice(1, n), [int(rng.integers(n))], sorted(rng.permutation(n)[:2].tolist()))[
+                    rng.integers(4)
+                ]
+                for n in shape
+            ]
+            soltab.selection = selection
+            result = soltab._applyAdvSelection(soltab.cacheVal, selection)
+            expected = vals[numpy.ix_(*[numpy.arange(n)[sel] for n, sel in zip(shape, selection)])]
+            assert numpy.array_equal(result, expected)
+            if sum(isinstance(sel, list) for sel in selection) > 1:
+                assert not numpy.shares_memory(result, soltab.cacheVal)
+
+        # one panel per antenna, direction and polarization, with a reference antenna
+        soltab.clearSelection()
+        npanel = 0
+        for _, coord, selection in soltab.getValuesIter(returnAxes=["time", "freq"]):
+            soltab.selection = selection
+            panel = soltab.getValues(retAxesVals=False, refAnt="CS002LBA")[:, :, 0, 0, 0]
+            soltab.clearSelection()
+            ant, direction = int(coord["ant"][4]), int(coord["dir"][4])
+            pol = ["XX", "XY", "YX", "YY"].index(coord["pol"])
+            assert numpy.array_equal(
+                panel, vals[:, :, ant, direction, pol] - vals[:, :, 2, direction, pol]
+            )
+            npanel += 1
+        assert npanel == 6 * 3 * 4
+        assert numpy.array_equal(soltab.cacheVal, vals)
+
+    # peak memory of selecting one direction and polarization
+    data = numpy.zeros((8, 16, 4096))
+    soltab.getAxisLen = lambda axis, ignoreSelection=False: 8
+    soltab.getAxesNames = lambda: ["time", "dir", "pol"]
+    tracemalloc.start()
+    try:
+        soltab._applyAdvSelection(data, [slice(None), [1], [2]])
+        assert tracemalloc.get_traced_memory()[1] < 8 * 4096
+    finally:
+        tracemalloc.stop()
