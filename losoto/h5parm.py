@@ -1156,6 +1156,18 @@ class Soltab( object ):
            ( type(data) is np.ndarray or \
            np.sum( [len(sel)-1 for sel in selection if type(sel) is list] ) > 0 ):
 
+            if type(data) is np.ndarray:
+                # cached table: slices and single indices give a view, so that only the selected values are
+                # copied. A list of one index is used for each axis that getValuesIter() iterates over.
+                data = data[tuple(slice(sel[0], sel[0]+1 or None) if type(sel) is list and len(sel) == 1
+                                  else slice(None) if type(sel) is list else sel for sel in selection)]
+                # apply the longer lists one at a time, starting with the one that keeps the smallest fraction
+                longLists = [i for i, sel in enumerate(selection) if type(sel) is list and len(sel) != 1]
+                for i in sorted(longLists, key=lambda i: len(selection[i])/data.shape[i]):
+                    data = np.take(data, np.array(selection[i], dtype=int), axis=i)
+                # always return a copy, the caller may change the values
+                return data if longLists else data.copy()
+
             #logging.debug('Optimizing selection reading '+str(selection))
             # for performances is important to minimize the fetched data
             # move all slices at the first selection and lists afterwards (first list is allowd in firstselection)
